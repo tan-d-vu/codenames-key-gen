@@ -1,20 +1,23 @@
-// Share key for a Duel game: 7 characters, e.g. "K7Q2-9XB".
+// Share key: 7 characters, e.g. "K7Q2-9XB".
 //
-// The first 6 characters are the base code. They pack everything the
-// partner's phone needs: format version, mode, 16-bit base seed,
-// assassin count (1-5), starting team, and the creator's role. The
-// 6th character is a check character so a typo fails loudly.
-// The 7th character picks the board: same base code + same board
-// character always deals the same board, so playing game after game
-// only needs one new character, not a new code.
+// The first 6 characters are the base code. They pack everything a
+// second phone needs: format version, mode, 12-bit base seed,
+// assassin count (1-5), starting/target team, creator's role, and
+// the turn limit. The 6th character is a check character so a typo
+// fails loudly. The 7th character picks the board: same base code +
+// same board character always deals the same board, so playing game
+// after game only needs one new character, not a new code.
 // Stateless: no server, the board is regenerated from the key.
 
 import { RED, BLUE, otherTeam, validateAssassins } from './key.js'
 
 const ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ' // Crockford base32
-const VERSION = 1
-const MODE_DUEL = 0
+const VERSION = 2
+export const MODES = { duel: 0, solo: 1, duo: 2 }
 export const FIRST_BOARD = 1 // board character '1'
+export const MIN_TURNS = 5
+export const MAX_TURNS = 15
+export const DEFAULT_TURNS = 9
 
 function normalize(input) {
   return String(input)
@@ -36,10 +39,26 @@ export function normalizeBoardChar(input) {
   return ALPHABET.indexOf(chars)
 }
 
-export function encodeShareCode({ seed, assassins, starter, creator, board }) {
+export function validateTurns(turns) {
+  if (!Number.isInteger(turns) || turns < MIN_TURNS || turns > MAX_TURNS) {
+    throw new Error(`turns must be an integer from ${MIN_TURNS} to ${MAX_TURNS}`)
+  }
+}
+
+export function encodeShareCode({
+  mode = 'duel',
+  seed,
+  assassins,
+  starter,
+  creator,
+  turns = DEFAULT_TURNS,
+  board,
+}) {
   validateAssassins(assassins)
-  if (!Number.isInteger(seed) || seed < 0 || seed > 0xffff) {
-    throw new Error('seed must be a 16-bit integer')
+  validateTurns(turns)
+  if (!(mode in MODES)) throw new Error(`unknown mode: ${mode}`)
+  if (!Number.isInteger(seed) || seed < 0 || seed > 0xfff) {
+    throw new Error('seed must be a 12-bit integer')
   }
   if (!Number.isInteger(board) || board < 0 || board > 31) {
     throw new Error('board must be a character value from 0 to 31')
@@ -47,11 +66,12 @@ export function encodeShareCode({ seed, assassins, starter, creator, board }) {
   // Arithmetic packing (bitwise ops would truncate the seed).
   const value =
     VERSION +
-    MODE_DUEL * 4 +
+    MODES[mode] * 4 +
     (assassins - 1) * 16 +
     (starter === BLUE ? 1 : 0) * 128 +
     (creator === BLUE ? 1 : 0) * 256 +
-    seed * 512
+    (turns - MIN_TURNS) * 512 +
+    seed * 8192
   const chars = []
   for (let i = 4; i >= 0; i--) {
     chars.push(ALPHABET[Math.floor(value / 32 ** i) % 32])
@@ -85,22 +105,24 @@ export function decodeShareCode(input) {
   if (version !== VERSION) {
     throw new Error('unsupported key version - update the app')
   }
-  const mode = Math.floor(value / 4) % 4
-  if (mode !== MODE_DUEL) {
-    throw new Error('unsupported mode in key')
-  }
+  const modeValue = Math.floor(value / 4) % 4
+  const mode = Object.keys(MODES).find((key) => MODES[key] === modeValue)
+  if (!mode) throw new Error('unsupported mode in key')
   const payload = {
-    seed: Math.floor(value / 512) % 0x10000,
+    mode,
+    seed: Math.floor(value / 8192) % 0x1000,
     assassins: (Math.floor(value / 16) % 8) + 1,
     starter: Math.floor(value / 128) % 2 === 1 ? BLUE : RED,
     creator: Math.floor(value / 256) % 2 === 1 ? BLUE : RED,
+    turns: (Math.floor(value / 512) % 16) + MIN_TURNS,
     board: ALPHABET.indexOf(chars[6]),
   }
   validateAssassins(payload.assassins)
+  validateTurns(payload.turns)
   return payload
 }
 
-// The partner joining with a key always gets the opposite role.
+// The partner joining a Duel or Duo key gets the opposite role.
 export function partnerRole(payload) {
   return otherTeam(payload.creator)
 }

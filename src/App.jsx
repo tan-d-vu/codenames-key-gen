@@ -15,7 +15,12 @@ import {
   boardChar,
   normalizeBoardChar,
   FIRST_BOARD,
+  MIN_TURNS,
+  MAX_TURNS,
+  DEFAULT_TURNS,
 } from './lib/code.js'
+
+const MODE_LABEL = { duel: 'DUEL', solo: 'SOLO CO-OP', duo: 'DUO CO-OP' }
 
 const CELL_STYLE = {
   R: 'bg-danger text-white',
@@ -81,8 +86,10 @@ function KeyGrid({ cells }) {
 export default function App() {
   const [restored] = useState(readBoardUrl)
   const [screen, setScreen] = useState(restored ? 'board' : 'home')
+  const [mode, setMode] = useState('duel')
   const [starter, setStarter] = useState(RED)
   const [assassins, setAssassins] = useState(1)
+  const [turns, setTurns] = useState(DEFAULT_TURNS)
   const [myRole, setMyRole] = useState(RED)
   const [onePhone, setOnePhone] = useState(restored?.onePhone ?? false)
   const [payload, setPayload] = useState(restored?.payload ?? null)
@@ -93,6 +100,7 @@ export default function App() {
   const [role, setRole] = useState(restored?.role ?? RED)
   const [revealed, setRevealed] = useState(false)
   const [boardPick, setBoardPick] = useState(FIRST_BOARD + 1)
+  const [turnsLeft, setTurnsLeft] = useState(restored?.payload.turns ?? DEFAULT_TURNS)
 
   const layout = useMemo(() => {
     if (!payload) return null
@@ -105,8 +113,9 @@ export default function App() {
 
   const view = useMemo(() => {
     if (!layout) return null
+    if (payload.mode === 'solo') return layout // spymaster sees the full key
     return deriveView(layout, role)
-  }, [layout, role])
+  }, [layout, payload, role])
 
   // Never leave a key on screen when the app loses focus.
   useEffect(() => {
@@ -128,6 +137,7 @@ export default function App() {
     setCode(nextCode)
     setRole(nextRole)
     setOnePhone(isOnePhone)
+    setTurnsLeft(nextPayload.turns)
     setBoardPick((nextPayload.board + 1) % 32)
     writeBoardUrl(nextCode, nextRole, isOnePhone)
     setRevealed(false)
@@ -136,14 +146,22 @@ export default function App() {
   }
 
   function handleGenerate() {
+    const solo = mode === 'solo'
     const nextPayload = {
+      mode,
       seed: randomBaseSeed(),
       assassins,
       starter,
-      creator: myRole,
+      creator: solo ? starter : myRole,
+      turns: solo ? turns : DEFAULT_TURNS,
       board: FIRST_BOARD,
     }
-    startBoard(nextPayload, encodeShareCode(nextPayload), myRole, onePhone)
+    startBoard(
+      nextPayload,
+      encodeShareCode(nextPayload),
+      solo ? starter : myRole,
+      solo ? false : onePhone,
+    )
   }
 
   function handleJoinSubmit(event) {
@@ -161,7 +179,9 @@ export default function App() {
 
   function handleJoinOpen() {
     const formatted = encodeShareCode(joinPayload)
-    startBoard(joinPayload, formatted, partnerRole(joinPayload), false)
+    // Solo keys transfer the spymaster view; Duel partners get the other side.
+    const joinRole = joinPayload.mode === 'solo' ? joinPayload.creator : partnerRole(joinPayload)
+    startBoard(joinPayload, formatted, joinRole, false)
   }
 
   function handleNewBoard(event) {
@@ -201,17 +221,27 @@ export default function App() {
         {screen === 'home' && (
           <div>
             <h1 className="display-5 fw-bold text-center mt-4">CODENAMES</h1>
-            <p className="text-center fs-5">DUEL KEY CARD</p>
+            <p className="text-center fs-5">KEY CARD</p>
             <div className="d-grid gap-3 mt-5">
               <button
                 type="button"
                 className="btn btn-dark btn-lg rounded-0 py-3"
                 onClick={() => {
-                  setOnePhone(false)
+                  setMode('duel')
                   setScreen('create')
                 }}
               >
-                CREATE GAME
+                DUEL
+              </button>
+              <button
+                type="button"
+                className="btn btn-dark btn-lg rounded-0 py-3"
+                onClick={() => {
+                  setMode('solo')
+                  setScreen('create')
+                }}
+              >
+                SOLO CO-OP
               </button>
               <button
                 type="button"
@@ -219,16 +249,6 @@ export default function App() {
                 onClick={() => setScreen('join')}
               >
                 JOIN WITH CODE
-              </button>
-              <button
-                type="button"
-                className="btn btn-outline-dark btn-lg rounded-0 py-3"
-                onClick={() => {
-                  setOnePhone(true)
-                  setScreen('create')
-                }}
-              >
-                ONE PHONE
               </button>
             </div>
           </div>
@@ -243,9 +263,11 @@ export default function App() {
             >
               &lt; BACK
             </button>
-            <h2 className="fw-bold mt-3">NEW DUEL</h2>
+            <h2 className="fw-bold mt-3">NEW {MODE_LABEL[mode]}</h2>
 
-            <p className="mt-4 mb-2">STARTING TEAM (HAS 9 AGENTS)</p>
+            <p className="mt-4 mb-2">
+              {mode === 'solo' ? 'TARGET TEAM (HAS 9 AGENTS)' : 'STARTING TEAM (HAS 9 AGENTS)'}
+            </p>
             <div className="row g-2">
               <div className="col-6">
                 <button
@@ -253,7 +275,7 @@ export default function App() {
                   className={teamButtonClass(starter === RED)}
                   onClick={() => setStarter(RED)}
                 >
-                  RED STARTS
+                  {mode === 'solo' ? 'RED' : 'RED STARTS'}
                 </button>
               </div>
               <div className="col-6">
@@ -262,7 +284,7 @@ export default function App() {
                   className={teamButtonClass(starter === BLUE)}
                   onClick={() => setStarter(BLUE)}
                 >
-                  BLUE STARTS
+                  {mode === 'solo' ? 'BLUE' : 'BLUE STARTS'}
                 </button>
               </div>
             </div>
@@ -290,27 +312,80 @@ export default function App() {
               </button>
             </div>
 
-            <p className="mt-4 mb-2">{onePhone ? 'FIRST TO LOOK' : 'I AM'}</p>
-            <div className="row g-2">
-              <div className="col-6">
-                <button
-                  type="button"
-                  className={teamButtonClass(myRole === RED)}
-                  onClick={() => setMyRole(RED)}
-                >
-                  RED
-                </button>
+            {mode === 'duel' && (
+              <div>
+                <p className="mt-4 mb-2">PHONES</p>
+                <div className="row g-2">
+                  <div className="col-6">
+                    <button
+                      type="button"
+                      className={teamButtonClass(!onePhone)}
+                      onClick={() => setOnePhone(false)}
+                    >
+                      TWO PHONES
+                    </button>
+                  </div>
+                  <div className="col-6">
+                    <button
+                      type="button"
+                      className={teamButtonClass(onePhone)}
+                      onClick={() => setOnePhone(true)}
+                    >
+                      ONE PHONE
+                    </button>
+                  </div>
+                </div>
+
+                <p className="mt-4 mb-2">{onePhone ? 'FIRST TO LOOK' : 'I AM'}</p>
+                <div className="row g-2">
+                  <div className="col-6">
+                    <button
+                      type="button"
+                      className={teamButtonClass(myRole === RED)}
+                      onClick={() => setMyRole(RED)}
+                    >
+                      RED
+                    </button>
+                  </div>
+                  <div className="col-6">
+                    <button
+                      type="button"
+                      className={teamButtonClass(myRole === BLUE)}
+                      onClick={() => setMyRole(BLUE)}
+                    >
+                      BLUE
+                    </button>
+                  </div>
+                </div>
               </div>
-              <div className="col-6">
-                <button
-                  type="button"
-                  className={teamButtonClass(myRole === BLUE)}
-                  onClick={() => setMyRole(BLUE)}
-                >
-                  BLUE
-                </button>
+            )}
+
+            {mode === 'solo' && (
+              <div>
+                <p className="mt-4 mb-2">TURNS TO FIND ALL 9</p>
+                <div className="input-group input-group-lg">
+                  <button
+                    type="button"
+                    className="btn btn-outline-dark rounded-0 px-4"
+                    onClick={() => setTurns(Math.max(MIN_TURNS, turns - 1))}
+                    aria-label="Fewer turns"
+                  >
+                    -
+                  </button>
+                  <span className="input-group-text bg-white text-dark border-dark rounded-0 flex-grow-1 justify-content-center fs-4">
+                    {turns}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-outline-dark rounded-0 px-4"
+                    onClick={() => setTurns(Math.min(MAX_TURNS, turns + 1))}
+                    aria-label="More turns"
+                  >
+                    +
+                  </button>
+                </div>
               </div>
-            </div>
+            )}
 
             <button
               type="button"
@@ -331,7 +406,7 @@ export default function App() {
             >
               &lt; BACK
             </button>
-            <h2 className="fw-bold mt-3">JOIN DUEL</h2>
+            <h2 className="fw-bold mt-3">JOIN GAME</h2>
             <form onSubmit={handleJoinSubmit}>
               <label className="mt-4 mb-2 d-block" htmlFor="join-code">
                 ENTER PARTNER CODE
@@ -365,21 +440,36 @@ export default function App() {
           <div>
             <h2 className="fw-bold mt-3">CHECK GAME</h2>
             <ul className="list-group rounded-0 mt-4">
-              <li className="list-group-item border-dark">MODE: DUEL</li>
-              <li className="list-group-item border-dark">
-                {joinPayload.starter} STARTS (9 AGENTS)
-              </li>
+              <li className="list-group-item border-dark">MODE: {MODE_LABEL[joinPayload.mode]}</li>
+              {joinPayload.mode === 'solo' ? (
+                <li className="list-group-item border-dark">
+                  TARGET: {joinPayload.starter} (9 AGENTS)
+                </li>
+              ) : (
+                <li className="list-group-item border-dark">
+                  {joinPayload.starter} STARTS (9 AGENTS)
+                </li>
+              )}
               <li className="list-group-item border-dark">
                 ASSASSINS: {joinPayload.assassins}
               </li>
+              {joinPayload.mode === 'solo' && (
+                <li className="list-group-item border-dark">TURNS: {joinPayload.turns}</li>
+              )}
               <li className="list-group-item border-dark">
                 BOARD CHARACTER: {boardChar(joinPayload.board)}
               </li>
-              <li className="list-group-item border-dark">
-                YOU ARE: {partnerRole(joinPayload)}
-              </li>
+              {joinPayload.mode !== 'solo' && (
+                <li className="list-group-item border-dark">
+                  YOU ARE: {partnerRole(joinPayload)}
+                </li>
+              )}
             </ul>
-            <p className="mt-3">IF THIS DOES NOT MATCH YOUR PARTNER, DO NOT OPEN THE KEY.</p>
+            <p className="mt-3">
+              {joinPayload.mode === 'solo'
+                ? 'SPYMASTER ONLY. DO NOT OPEN IF YOU ARE GUESSING.'
+                : 'IF THIS DOES NOT MATCH YOUR PARTNER, DO NOT OPEN THE KEY.'}
+            </p>
             <button
               type="button"
               className="btn btn-dark btn-lg w-100 rounded-0 py-3 mt-3"
@@ -414,21 +504,28 @@ export default function App() {
         {screen === 'board' && payload && view && (
           <div>
             <div className="d-flex justify-content-between align-items-center">
-              <h2 className="fw-bold m-0">DUEL</h2>
+              <h2 className="fw-bold m-0">{MODE_LABEL[payload.mode]}</h2>
               <span
                 className={`badge rounded-0 fs-6 ${
                   role === RED ? 'bg-danger' : 'bg-primary'
                 }`}
               >
-                YOU: {role}
+                {payload.mode === 'solo' ? `TARGET: ${role}` : `YOU: ${role}`}
               </span>
             </div>
-            <p className="mt-2 mb-0">
-              RED {starterCount(RED)} · BLUE {starterCount(BLUE)} · ASSASSINS{' '}
-              {payload.assassins} · BOARD {boardChar(payload.board)}
-            </p>
+            {payload.mode === 'solo' ? (
+              <p className="mt-2 mb-0">
+                TARGETS 9 · DECOYS 8 · ASSASSINS {payload.assassins} · TURNS LEFT{' '}
+                {turnsLeft} · BOARD {boardChar(payload.board)}
+              </p>
+            ) : (
+              <p className="mt-2 mb-0">
+                RED {starterCount(RED)} · BLUE {starterCount(BLUE)} · ASSASSINS{' '}
+                {payload.assassins} · BOARD {boardChar(payload.board)}
+              </p>
+            )}
 
-            {!onePhone && (
+            {payload.mode === 'duel' && !onePhone && (
               <div className="border border-dark p-3 mt-3 text-center">
                 <div>PARTNER CODE</div>
                 <div className="fs-2 fw-bold">{code}</div>
@@ -455,7 +552,17 @@ export default function App() {
             </div>
 
             <div className="d-grid gap-2 mt-4">
-              {onePhone && (
+              {payload.mode === 'solo' && (
+                <button
+                  type="button"
+                  className="btn btn-outline-dark btn-lg rounded-0 py-3"
+                  onClick={() => setTurnsLeft(Math.max(0, turnsLeft - 1))}
+                  disabled={turnsLeft === 0}
+                >
+                  END TURN ({turnsLeft} LEFT)
+                </button>
+              )}
+              {onePhone && payload.mode === 'duel' && (
                 <button
                   type="button"
                   className="btn btn-dark btn-lg rounded-0 py-3"

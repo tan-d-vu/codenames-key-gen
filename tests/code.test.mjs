@@ -17,17 +17,24 @@ test('key is 7 characters plus a hyphen', () => {
 
 test('round-trip preserves every field', () => {
   const cases = [
-    { seed: 0, assassins: 1, starter: RED, creator: RED, board: 0 },
-    { seed: 0xffff, assassins: 5, starter: BLUE, creator: BLUE, board: 31 },
-    { seed: 9876, assassins: 3, starter: BLUE, creator: RED, board: 12 },
+    { mode: 'duel', seed: 0, assassins: 1, starter: RED, creator: RED, turns: 9, board: 0 },
+    { mode: 'solo', seed: 0xfff, assassins: 5, starter: BLUE, creator: BLUE, turns: 15, board: 31 },
+    { mode: 'duo', seed: 987, assassins: 3, starter: BLUE, creator: RED, turns: 5, board: 12 },
   ]
   for (const payload of cases) {
     assert.deepEqual(decodeShareCode(encodeShareCode(payload)), payload)
   }
 })
 
+test('duel is the default mode with 9 turns', () => {
+  const code = encodeShareCode({ seed: 5, assassins: 1, starter: RED, creator: RED, board: 1 })
+  const payload = decodeShareCode(code)
+  assert.equal(payload.mode, 'duel')
+  assert.equal(payload.turns, 9)
+})
+
 test('input is forgiving: lowercase, spaces, missing hyphen, O/I/L', () => {
-  const code = encodeShareCode({ seed: 4242, assassins: 2, starter: RED, creator: BLUE, board: 3 })
+  const code = encodeShareCode({ seed: 424, assassins: 2, starter: RED, creator: BLUE, board: 3 })
   assert.deepEqual(decodeShareCode(code.toLowerCase()), decodeShareCode(code))
   assert.deepEqual(decodeShareCode(code.replace('-', ' ')), decodeShareCode(code))
   assert.deepEqual(decodeShareCode(code.replace('-', '')), decodeShareCode(code))
