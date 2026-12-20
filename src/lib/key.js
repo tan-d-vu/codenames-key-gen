@@ -51,6 +51,57 @@ export function generateLayout({ seed, starter, assassins }) {
   return deck
 }
 
+function shuffled(items, seed) {
+  const arr = [...items]
+  const rng = mulberry32(seed)
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1))
+    const tmp = arr[i]
+    arr[i] = arr[j]
+    arr[j] = tmp
+  }
+  return arr
+}
+
+// Duo Co-op paired key. Each cell is a pair [sideA, sideB] of
+// 'T' target, 'X' assassin, 'N' bystander, built so that:
+// - each side has 9 targets, 3 of them shared (15 unique targets)
+// - each side has `assassins` assassins, exactly 1 shared
+// - with 2+ assassins, each side has 1 target that is the other
+//   side's assassin (cross-danger); the rest are side-only assassins
+// Extra assassins only ever replace bystanders, like other modes.
+export function generateDuoLayout({ seed, assassins }) {
+  validateAssassins(assassins)
+  const cross = assassins >= 2 ? 1 : 0
+  const sideOnly = assassins >= 2 ? assassins - 2 : 0
+  const rep = (pair, n) => Array.from({ length: n }, () => [...pair])
+  const pairs = [
+    ...rep(['T', 'T'], 3),
+    ...rep(['T', 'N'], 6 - cross),
+    ...rep(['T', 'X'], cross),
+    ...rep(['N', 'T'], 6 - cross),
+    ...rep(['X', 'T'], cross),
+    ['X', 'X'],
+    ...rep(['X', 'N'], sideOnly),
+    ...rep(['N', 'X'], sideOnly),
+  ]
+  pairs.push(...rep(['N', 'N'], 25 - pairs.length))
+  return shuffled(pairs, seed)
+}
+
+export function countDuoSide(layout, sideIndex) {
+  const counts = { T: 0, X: 0, N: 0 }
+  for (const pair of layout) counts[pair[sideIndex]] += 1
+  return counts
+}
+
+// One side of a Duo key: targets green ('G'), assassins and
+// bystanders as usual.
+export function deriveDuoView(layout, side) {
+  const idx = side === 'A' ? 0 : 1
+  return layout.map((pair) => (pair[idx] === 'T' ? 'G' : pair[idx]))
+}
+
 export function countLayout(layout) {
   const counts = { R: 0, B: 0, N: 0, X: 0 }
   for (const cell of layout) counts[cell] += 1

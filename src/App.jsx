@@ -5,6 +5,8 @@ import {
   otherTeam,
   generateLayout,
   deriveView,
+  generateDuoLayout,
+  deriveDuoView,
   randomBaseSeed,
   deriveBoardSeed,
 } from './lib/key.js'
@@ -25,6 +27,7 @@ const MODE_LABEL = { duel: 'DUEL', solo: 'SOLO CO-OP', duo: 'DUO CO-OP' }
 const CELL_STYLE = {
   R: 'bg-danger text-white',
   B: 'bg-primary text-white',
+  G: 'bg-success text-white',
   X: 'bg-dark text-white',
   N: 'text-white',
 }
@@ -48,7 +51,8 @@ function readBoardUrl() {
   try {
     const payload = decodeShareCode(parts[0])
     const roleValue = parts[1].toUpperCase()
-    if (roleValue !== RED && roleValue !== BLUE) return null
+    const validRoles = payload.mode === 'duo' ? ['A', 'B'] : [RED, BLUE]
+    if (!validRoles.includes(roleValue)) return null
     return {
       payload,
       code: encodeShareCode(payload),
@@ -91,6 +95,8 @@ export default function App() {
   const [assassins, setAssassins] = useState(1)
   const [turns, setTurns] = useState(DEFAULT_TURNS)
   const [myRole, setMyRole] = useState(RED)
+  const [duoSide, setDuoSide] = useState('A')
+  const [firstSide, setFirstSide] = useState('A')
   const [onePhone, setOnePhone] = useState(restored?.onePhone ?? false)
   const [payload, setPayload] = useState(restored?.payload ?? null)
   const [code, setCode] = useState(restored?.code ?? '')
@@ -104,8 +110,12 @@ export default function App() {
 
   const layout = useMemo(() => {
     if (!payload) return null
+    const boardSeed = deriveBoardSeed(payload.seed, payload.board)
+    if (payload.mode === 'duo') {
+      return generateDuoLayout({ seed: boardSeed, assassins: payload.assassins })
+    }
     return generateLayout({
-      seed: deriveBoardSeed(payload.seed, payload.board),
+      seed: boardSeed,
       starter: payload.starter,
       assassins: payload.assassins,
     })
@@ -114,6 +124,7 @@ export default function App() {
   const view = useMemo(() => {
     if (!layout) return null
     if (payload.mode === 'solo') return layout // spymaster sees the full key
+    if (payload.mode === 'duo') return deriveDuoView(layout, role)
     return deriveView(layout, role)
   }, [layout, payload, role])
 
@@ -147,19 +158,21 @@ export default function App() {
 
   function handleGenerate() {
     const solo = mode === 'solo'
+    const duo = mode === 'duo'
     const nextPayload = {
       mode,
       seed: randomBaseSeed(),
       assassins,
-      starter,
-      creator: solo ? starter : myRole,
-      turns: solo ? turns : DEFAULT_TURNS,
+      // Duo stores sides in the team fields: RED field = side A.
+      starter: duo ? (firstSide === 'A' ? RED : BLUE) : starter,
+      creator: duo ? (duoSide === 'A' ? RED : BLUE) : solo ? starter : myRole,
+      turns: solo || duo ? turns : DEFAULT_TURNS,
       board: FIRST_BOARD,
     }
     startBoard(
       nextPayload,
       encodeShareCode(nextPayload),
-      solo ? starter : myRole,
+      duo ? duoSide : solo ? starter : myRole,
       solo ? false : onePhone,
     )
   }
@@ -179,8 +192,10 @@ export default function App() {
 
   function handleJoinOpen() {
     const formatted = encodeShareCode(joinPayload)
-    // Solo keys transfer the spymaster view; Duel partners get the other side.
-    const joinRole = joinPayload.mode === 'solo' ? joinPayload.creator : partnerRole(joinPayload)
+    // Solo keys transfer the spymaster view; partners get the other side.
+    let joinRole = partnerRole(joinPayload)
+    if (joinPayload.mode === 'solo') joinRole = joinPayload.creator
+    if (joinPayload.mode === 'duo') joinRole = joinRole === RED ? 'A' : 'B'
     startBoard(joinPayload, formatted, joinRole, false)
   }
 
@@ -196,9 +211,9 @@ export default function App() {
   }
 
   function handleAcceptPass() {
-    const nextRole = otherTeam(role)
-    setRole(nextRole)
-    writeBoardUrl(code, nextRole, onePhone)
+    const next = payload?.mode === 'duo' ? (role === 'A' ? 'B' : 'A') : otherTeam(role)
+    setRole(next)
+    writeBoardUrl(code, next, onePhone)
     setRevealed(false)
     setScreen('board')
   }
@@ -214,6 +229,9 @@ export default function App() {
   }
 
   const starterCount = (team) => (team === (payload?.starter ?? starter) ? 9 : 8)
+  const inDuo = payload?.mode === 'duo'
+  const nextRole = inDuo ? (role === 'A' ? 'B' : 'A') : otherTeam(role)
+  const roleName = (r) => (inDuo ? `SIDE ${r}` : r)
 
   return (
     <div className="font-monospace text-uppercase bg-white text-dark min-vh-100">
@@ -245,6 +263,18 @@ export default function App() {
               </button>
               <button
                 type="button"
+                className="btn btn-dark btn-lg rounded-0 py-3"
+                onClick={() => {
+                  setMode('duo')
+                  setAssassins(3)
+                  setTurns(DEFAULT_TURNS)
+                  setScreen('create')
+                }}
+              >
+                DUO CO-OP
+              </button>
+              <button
+                type="button"
                 className="btn btn-outline-dark btn-lg rounded-0 py-3"
                 onClick={() => setScreen('join')}
               >
@@ -265,31 +295,61 @@ export default function App() {
             </button>
             <h2 className="fw-bold mt-3">NEW {MODE_LABEL[mode]}</h2>
 
-            <p className="mt-4 mb-2">
-              {mode === 'solo' ? 'TARGET TEAM (HAS 9 AGENTS)' : 'STARTING TEAM (HAS 9 AGENTS)'}
-            </p>
-            <div className="row g-2">
-              <div className="col-6">
-                <button
-                  type="button"
-                  className={teamButtonClass(starter === RED)}
-                  onClick={() => setStarter(RED)}
-                >
-                  {mode === 'solo' ? 'RED' : 'RED STARTS'}
-                </button>
+            {mode === 'duo' && (
+              <div>
+                <p className="mt-4 mb-2">FIRST TO GIVE A CLUE</p>
+                <div className="row g-2">
+                  <div className="col-6">
+                    <button
+                      type="button"
+                      className={teamButtonClass(firstSide === 'A')}
+                      onClick={() => setFirstSide('A')}
+                    >
+                      SIDE A
+                    </button>
+                  </div>
+                  <div className="col-6">
+                    <button
+                      type="button"
+                      className={teamButtonClass(firstSide === 'B')}
+                      onClick={() => setFirstSide('B')}
+                    >
+                      SIDE B
+                    </button>
+                  </div>
+                </div>
               </div>
-              <div className="col-6">
-                <button
-                  type="button"
-                  className={teamButtonClass(starter === BLUE)}
-                  onClick={() => setStarter(BLUE)}
-                >
-                  {mode === 'solo' ? 'BLUE' : 'BLUE STARTS'}
-                </button>
-              </div>
-            </div>
+            )}
 
-            <p className="mt-4 mb-2">ASSASSINS</p>
+            {mode !== 'duo' && (
+              <p className="mt-4 mb-2">
+                {mode === 'solo' ? 'TARGET TEAM (HAS 9 AGENTS)' : 'STARTING TEAM (HAS 9 AGENTS)'}
+              </p>
+            )}
+            {mode !== 'duo' && (
+              <div className="row g-2">
+                <div className="col-6">
+                  <button
+                    type="button"
+                    className={teamButtonClass(starter === RED)}
+                    onClick={() => setStarter(RED)}
+                  >
+                    {mode === 'solo' ? 'RED' : 'RED STARTS'}
+                  </button>
+                </div>
+                <div className="col-6">
+                  <button
+                    type="button"
+                    className={teamButtonClass(starter === BLUE)}
+                    onClick={() => setStarter(BLUE)}
+                  >
+                    {mode === 'solo' ? 'BLUE' : 'BLUE STARTS'}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <p className="mt-4 mb-2">{mode === 'duo' ? 'ASSASSINS PER SIDE' : 'ASSASSINS'}</p>
             <div className="input-group input-group-lg">
               <button
                 type="button"
@@ -312,7 +372,7 @@ export default function App() {
               </button>
             </div>
 
-            {mode === 'duel' && (
+            {mode !== 'solo' && (
               <div>
                 <p className="mt-4 mb-2">PHONES</p>
                 <div className="row g-2">
@@ -337,32 +397,57 @@ export default function App() {
                 </div>
 
                 <p className="mt-4 mb-2">{onePhone ? 'FIRST TO LOOK' : 'I AM'}</p>
-                <div className="row g-2">
-                  <div className="col-6">
-                    <button
-                      type="button"
-                      className={teamButtonClass(myRole === RED)}
-                      onClick={() => setMyRole(RED)}
-                    >
-                      RED
-                    </button>
+                {mode === 'duo' ? (
+                  <div className="row g-2">
+                    <div className="col-6">
+                      <button
+                        type="button"
+                        className={teamButtonClass(duoSide === 'A')}
+                        onClick={() => setDuoSide('A')}
+                      >
+                        SIDE A
+                      </button>
+                    </div>
+                    <div className="col-6">
+                      <button
+                        type="button"
+                        className={teamButtonClass(duoSide === 'B')}
+                        onClick={() => setDuoSide('B')}
+                      >
+                        SIDE B
+                      </button>
+                    </div>
                   </div>
-                  <div className="col-6">
-                    <button
-                      type="button"
-                      className={teamButtonClass(myRole === BLUE)}
-                      onClick={() => setMyRole(BLUE)}
-                    >
-                      BLUE
-                    </button>
+                ) : (
+                  <div className="row g-2">
+                    <div className="col-6">
+                      <button
+                        type="button"
+                        className={teamButtonClass(myRole === RED)}
+                        onClick={() => setMyRole(RED)}
+                      >
+                        RED
+                      </button>
+                    </div>
+                    <div className="col-6">
+                      <button
+                        type="button"
+                        className={teamButtonClass(myRole === BLUE)}
+                        onClick={() => setMyRole(BLUE)}
+                      >
+                        BLUE
+                      </button>
+                    </div>
                   </div>
-                </div>
+                )}
               </div>
             )}
 
-            {mode === 'solo' && (
+            {mode !== 'duel' && (
               <div>
-                <p className="mt-4 mb-2">TURNS TO FIND ALL 9</p>
+                <p className="mt-4 mb-2">
+                  {mode === 'duo' ? 'TURNS TO FIND ALL 15' : 'TURNS TO FIND ALL 9'}
+                </p>
                 <div className="input-group input-group-lg">
                   <button
                     type="button"
@@ -445,15 +530,20 @@ export default function App() {
                 <li className="list-group-item border-dark">
                   TARGET: {joinPayload.starter} (9 AGENTS)
                 </li>
+              ) : joinPayload.mode === 'duo' ? (
+                <li className="list-group-item border-dark">
+                  FIRST CLUE: SIDE {joinPayload.starter === RED ? 'A' : 'B'}
+                </li>
               ) : (
                 <li className="list-group-item border-dark">
                   {joinPayload.starter} STARTS (9 AGENTS)
                 </li>
               )}
               <li className="list-group-item border-dark">
-                ASSASSINS: {joinPayload.assassins}
+                {joinPayload.mode === 'duo' ? 'ASSASSINS PER SIDE' : 'ASSASSINS'}:{' '}
+                {joinPayload.assassins}
               </li>
-              {joinPayload.mode === 'solo' && (
+              {joinPayload.mode !== 'duel' && (
                 <li className="list-group-item border-dark">TURNS: {joinPayload.turns}</li>
               )}
               <li className="list-group-item border-dark">
@@ -461,7 +551,10 @@ export default function App() {
               </li>
               {joinPayload.mode !== 'solo' && (
                 <li className="list-group-item border-dark">
-                  YOU ARE: {partnerRole(joinPayload)}
+                  YOU ARE:{' '}
+                  {joinPayload.mode === 'duo'
+                    ? `SIDE ${partnerRole(joinPayload) === RED ? 'A' : 'B'}`
+                    : partnerRole(joinPayload)}
                 </li>
               )}
             </ul>
@@ -490,13 +583,13 @@ export default function App() {
         {screen === 'pass' && (
           <div className="text-center">
             <h2 className="fw-bold mt-5">PASS THE PHONE</h2>
-            <p className="fs-5 mt-3">NEXT: {otherTeam(role)}</p>
+            <p className="fs-5 mt-3">NEXT: {roleName(nextRole)}</p>
             <button
               type="button"
               className="btn btn-dark btn-lg w-100 rounded-0 py-3 mt-4"
               onClick={handleAcceptPass}
             >
-              I AM {otherTeam(role)} - CONTINUE
+              I AM {roleName(nextRole)} - CONTINUE
             </button>
           </div>
         )}
@@ -507,13 +600,20 @@ export default function App() {
               <h2 className="fw-bold m-0">{MODE_LABEL[payload.mode]}</h2>
               <span
                 className={`badge rounded-0 fs-6 ${
-                  role === RED ? 'bg-danger' : 'bg-primary'
+                  inDuo ? 'bg-dark' : role === RED ? 'bg-danger' : 'bg-primary'
                 }`}
               >
-                {payload.mode === 'solo' ? `TARGET: ${role}` : `YOU: ${role}`}
+                {payload.mode === 'solo'
+                  ? `TARGET: ${role}`
+                  : `YOU: ${roleName(role)}`}
               </span>
             </div>
-            {payload.mode === 'solo' ? (
+            {payload.mode === 'duo' ? (
+              <p className="mt-2 mb-0">
+                TARGETS 15 · ASSASSINS {payload.assassins} PER SIDE · TURNS LEFT{' '}
+                {turnsLeft} · BOARD {boardChar(payload.board)}
+              </p>
+            ) : payload.mode === 'solo' ? (
               <p className="mt-2 mb-0">
                 TARGETS 9 · DECOYS 8 · ASSASSINS {payload.assassins} · TURNS LEFT{' '}
                 {turnsLeft} · BOARD {boardChar(payload.board)}
@@ -525,7 +625,7 @@ export default function App() {
               </p>
             )}
 
-            {payload.mode === 'duel' && !onePhone && (
+            {payload.mode !== 'solo' && !onePhone && (
               <div className="border border-dark p-3 mt-3 text-center">
                 <div>PARTNER CODE</div>
                 <div className="fs-2 fw-bold">{code}</div>
@@ -552,7 +652,7 @@ export default function App() {
             </div>
 
             <div className="d-grid gap-2 mt-4">
-              {payload.mode === 'solo' && (
+              {payload.mode !== 'duel' && (
                 <button
                   type="button"
                   className="btn btn-outline-dark btn-lg rounded-0 py-3"
@@ -562,13 +662,13 @@ export default function App() {
                   END TURN ({turnsLeft} LEFT)
                 </button>
               )}
-              {onePhone && payload.mode === 'duel' && (
+              {onePhone && payload.mode !== 'solo' && (
                 <button
                   type="button"
                   className="btn btn-dark btn-lg rounded-0 py-3"
                   onClick={handlePassPhone}
                 >
-                  PASS PHONE TO {otherTeam(role)}
+                  PASS PHONE TO {roleName(nextRole)}
                 </button>
               )}
               <form onSubmit={handleNewBoard}>
