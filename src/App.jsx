@@ -501,10 +501,10 @@ export default function App() {
                 className="form-control form-control-lg rounded-0 border-dark text-center fs-3"
                 value={joinInput}
                 onChange={(event) => setJoinInput(event.target.value.toUpperCase())}
-                placeholder="XXXX-XXX"
+                placeholder="XXXX-XXXXX"
                 autoCapitalize="characters"
                 autoCorrect="off"
-                maxLength={8}
+                maxLength={10}
               />
               {error && (
                 <div className="alert alert-secondary border-dark rounded-0 mt-3">

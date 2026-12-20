@@ -9,17 +9,17 @@ import {
   normalizeBoardChar,
 } from '../src/lib/code.js'
 
-test('key is 7 characters plus a hyphen', () => {
+test('key is 9 characters plus a hyphen', () => {
   const code = encodeShareCode({ seed: 1, assassins: 1, starter: RED, creator: RED, board: 1 })
-  assert.match(code, /^[0-9A-Z]{4}-[0-9A-Z]{3}$/)
-  assert.equal(code.replace('-', '').length, 7)
+  assert.match(code, /^[0-9A-Z]{4}-[0-9A-Z]{5}$/)
+  assert.equal(code.replace('-', '').length, 9)
 })
 
 test('round-trip preserves every field', () => {
   const cases = [
     { mode: 'duel', seed: 0, assassins: 1, starter: RED, creator: RED, turns: 9, board: 0 },
-    { mode: 'solo', seed: 0xfff, assassins: 5, starter: BLUE, creator: BLUE, turns: 15, board: 31 },
-    { mode: 'duo', seed: 987, assassins: 3, starter: BLUE, creator: RED, turns: 5, board: 12 },
+    { mode: 'solo', seed: 0x3fffff, assassins: 5, starter: BLUE, creator: BLUE, turns: 15, board: 31 },
+    { mode: 'duo', seed: 987654, assassins: 3, starter: BLUE, creator: RED, turns: 5, board: 12 },
   ]
   for (const payload of cases) {
     assert.deepEqual(decodeShareCode(encodeShareCode(payload)), payload)

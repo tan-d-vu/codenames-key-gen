@@ -127,10 +127,10 @@ export function randomSeed() {
   return Math.floor(Math.random() * 0x1000000)
 }
 
-// Base seed carried by the share key (12-bit; the board character
+// Base seed carried by the share key (22-bit; the board character
 // below expands it, so the key stays short).
 export function randomBaseSeed() {
-  return randomSeed() & 0xfff
+  return randomSeed() & 0x3fffff
 }
 
 // The board actually played is picked by one character (0-31) on top

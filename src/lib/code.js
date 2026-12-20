@@ -1,10 +1,10 @@
-// Share key: 7 characters, e.g. "K7Q2-9XB".
+// Share key: 9 characters, e.g. "K7Q2-9XB4M".
 //
-// The first 6 characters are the base code. They pack everything a
-// second phone needs: format version, mode, 12-bit base seed,
+// The first 8 characters are the base code. They pack everything a
+// second phone needs: format version, mode, 22-bit base seed,
 // assassin count (1-5), starting/target team, creator's role, and
-// the turn limit. The 6th character is a check character so a typo
-// fails loudly. The 7th character picks the board: same base code +
+// the turn limit. The 8th character is a check character so a typo
+// fails loudly. The 9th character picks the board: same base code +
 // same board character always deals the same board, so playing game
 // after game only needs one new character, not a new code.
 // Stateless: no server, the board is regenerated from the key.
@@ -12,7 +12,7 @@
 import { RED, BLUE, otherTeam, validateAssassins } from './key.js'
 
 const ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ' // Crockford base32
-const VERSION = 2
+const VERSION = 3
 export const MODES = { duel: 0, solo: 1, duo: 2 }
 export const FIRST_BOARD = 1 // board character '1'
 export const MIN_TURNS = 5
@@ -57,8 +57,8 @@ export function encodeShareCode({
   validateAssassins(assassins)
   validateTurns(turns)
   if (!(mode in MODES)) throw new Error(`unknown mode: ${mode}`)
-  if (!Number.isInteger(seed) || seed < 0 || seed > 0xfff) {
-    throw new Error('seed must be a 12-bit integer')
+  if (!Number.isInteger(seed) || seed < 0 || seed > 0x3fffff) {
+    throw new Error('seed must be a 22-bit integer')
   }
   if (!Number.isInteger(board) || board < 0 || board > 31) {
     throw new Error('board must be a character value from 0 to 31')
@@ -73,7 +73,7 @@ export function encodeShareCode({
     (turns - MIN_TURNS) * 512 +
     seed * 8192
   const chars = []
-  for (let i = 4; i >= 0; i--) {
+  for (let i = 6; i >= 0; i--) {
     chars.push(ALPHABET[Math.floor(value / 32 ** i) % 32])
   }
   const check = chars.reduce((sum, c) => sum + ALPHABET.indexOf(c), 0) % 32
@@ -84,22 +84,22 @@ export function encodeShareCode({
 
 export function decodeShareCode(input) {
   const normalized = normalize(input)
-  if (normalized.length !== 7) {
-    throw new Error('key must be 7 characters')
+  if (normalized.length !== 9) {
+    throw new Error('key must be 9 characters')
   }
   const chars = normalized.split('')
   for (const c of chars) {
     if (!ALPHABET.includes(c)) throw new Error(`invalid character: ${c}`)
   }
   const check = chars
-    .slice(0, 5)
+    .slice(0, 7)
     .reduce((sum, c) => sum + ALPHABET.indexOf(c), 0) % 32
-  if (ALPHABET[check] !== chars[5]) {
+  if (ALPHABET[check] !== chars[7]) {
     throw new Error('check character mismatch - check the key')
   }
   let value = 0
-  for (let i = 0; i < 5; i++) {
-    value += ALPHABET.indexOf(chars[i]) * 32 ** (4 - i)
+  for (let i = 0; i < 7; i++) {
+    value += ALPHABET.indexOf(chars[i]) * 32 ** (6 - i)
   }
   const version = value % 4
   if (version !== VERSION) {
@@ -110,12 +110,12 @@ export function decodeShareCode(input) {
   if (!mode) throw new Error('unsupported mode in key')
   const payload = {
     mode,
-    seed: Math.floor(value / 8192) % 0x1000,
+    seed: Math.floor(value / 8192) % 0x400000,
     assassins: (Math.floor(value / 16) % 8) + 1,
     starter: Math.floor(value / 128) % 2 === 1 ? BLUE : RED,
     creator: Math.floor(value / 256) % 2 === 1 ? BLUE : RED,
     turns: (Math.floor(value / 512) % 16) + MIN_TURNS,
-    board: ALPHABET.indexOf(chars[6]),
+    board: ALPHABET.indexOf(chars[8]),
   }
   validateAssassins(payload.assassins)
   validateTurns(payload.turns)
