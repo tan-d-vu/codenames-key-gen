@@ -68,6 +68,201 @@ function teamButtonClass(active) {
   return `btn btn-lg w-100 rounded-0 ${active ? 'btn-dark' : 'btn-outline-dark'}`
 }
 
+const RULES = {
+  duel: {
+    title: 'DUEL',
+    sections: [
+      {
+        heading: 'GOAL',
+        lines: ['First team to find all its agents wins.'],
+      },
+      {
+        heading: 'SET UP',
+        lines: [
+          'Lay out 25 word cards in a 5 x 5 grid.',
+          'Everyone sees the words; only spymasters see the key.',
+          'One spymaster plays RED, one plays BLUE.',
+          'Starting team has 9 agents, other team has 8.',
+        ],
+      },
+      {
+        heading: 'READ THE KEY',
+        lines: [
+          'Tap SHOW KEY to reveal it, HIDE KEY to cover it.',
+          'Your color is your agents; the other team looks brown.',
+          'Black is the assassin, brown is a bystander.',
+          'The key hides if you switch apps; guessers must not look.',
+        ],
+      },
+      {
+        heading: 'PLAY A TURN',
+        lines: [
+          'Spymaster gives one word + a number of linked words.',
+          'Team touches one card at a time, up to clue number + 1 guesses.',
+          'Own agent: cover it and guess again.',
+          'Bystander or other agent: turn ends.',
+          "Other team's agent also scores for them.",
+          'Then the other team plays.',
+        ],
+      },
+      {
+        heading: 'WIN OR LOSE',
+        lines: [
+          'Find all your agents first to win (9 if you started, else 8).',
+          'Touch the assassin: you lose at once.',
+        ],
+      },
+      {
+        heading: 'NEXT GAME',
+        lines: [
+          'Lay out new words, pick a new board character, tap NEW BOARD.',
+          'On two phones, tell your partner the new character.',
+        ],
+      },
+    ],
+  },
+  solo: {
+    title: 'SOLO CO-OP',
+    sections: [
+      {
+        heading: 'GOAL',
+        lines: ['Find all 9 targets before turns run out.'],
+      },
+      {
+        heading: 'SET UP',
+        lines: [
+          'Lay out 25 word cards in a 5 x 5 grid.',
+          'Guessers see the words; only the spymaster sees the key.',
+          'Target team has 9 targets, other color has 8 decoys.',
+          'Only a spymaster joins with this code — never a guesser.',
+        ],
+      },
+      {
+        heading: 'READ THE KEY',
+        lines: [
+          'Tap SHOW KEY to reveal it, HIDE KEY to cover it.',
+          'Target color is targets, other color is decoys.',
+          'Black is an assassin, brown is a bystander.',
+          'The key hides if you switch apps; guessers must not look.',
+        ],
+      },
+      {
+        heading: 'PLAY A TURN',
+        lines: [
+          'Spymaster gives one word + a number of linked targets.',
+          'Guessers touch one card at a time.',
+          'Target: found, and you may guess again.',
+          'Decoy or bystander: the round ends.',
+          'Tap END TURN after each round to spend one turn.',
+        ],
+      },
+      {
+        heading: 'WIN OR LOSE',
+        lines: [
+          'Find all 9 before 0 turns: you win.',
+          'Touch the assassin: you lose at once.',
+          'Turns reach 0 with targets left: you lose.',
+        ],
+      },
+      {
+        heading: 'NEXT GAME',
+        lines: [
+          'Lay out new words, pick a new board character, tap NEW BOARD.',
+          'On two phones, tell your partner the new character.',
+        ],
+      },
+    ],
+  },
+  duo: {
+    title: 'DUO CO-OP',
+    sections: [
+      {
+        heading: 'GOAL',
+        lines: ['Together find all 15 targets before turns run out.'],
+      },
+      {
+        heading: 'SET UP',
+        lines: [
+          'Lay out 25 word cards in a 5 x 5 grid; agree which row is the top.',
+          'Two players: each of you clues and guesses in turn.',
+          'Each side has 9 targets, 3 shared — 15 in all.',
+          'Each side has its own assassins, 1 of them shared.',
+        ],
+      },
+      {
+        heading: 'READ THE KEY',
+        lines: [
+          'Tap SHOW KEY to reveal it, HIDE KEY to cover it.',
+          'Green is your targets, black is your assassin, brown is a bystander.',
+          "Partner's targets can look brown on your key.",
+          'With 2+ assassins: your green can be their black, and vice versa.',
+          'The key hides if you switch apps.',
+        ],
+      },
+      {
+        heading: 'PLAY A TURN',
+        lines: [
+          'Clue-giver gives one word + a number, pointing to green on their key.',
+          'Partner touches one card at a time.',
+          "Green on clue-giver's key: found, counts to the 15.",
+          "Brown on clue-giver's key: round ends; black: game over.",
+          'Do not guess your own green by default — it may be their black.',
+          'Tap END TURN after each round, then swap roles.',
+        ],
+      },
+      {
+        heading: 'WIN OR LOSE',
+        lines: [
+          'Find all 15 before 0 turns: you win.',
+          'Guess an assassin, or run out of turns: you lose.',
+        ],
+      },
+      {
+        heading: 'NEXT GAME',
+        lines: [
+          'Lay out new words, pick a new board character, tap NEW BOARD.',
+          'On two phones, tell your partner the new character.',
+        ],
+      },
+    ],
+  },
+}
+
+function RulesPage({ rulesMode, onBack, onPlay }) {
+  const rules = RULES[rulesMode]
+  return (
+    <div>
+      <button
+        type="button"
+        className="btn btn-outline-dark btn-lg rounded-0 py-3 w-100"
+        onClick={onBack}
+      >
+        &lt; RULES
+      </button>
+      <h2 className="fw-bold mt-3">{rules.title} RULES</h2>
+      {rules.sections.map((section) => (
+        <div key={section.heading} className="mt-4">
+          <p className="mb-2 fw-bold">{section.heading}</p>
+          <ul className="list-group rounded-0">
+            {section.lines.map((line) => (
+              <li key={line} className="list-group-item border-dark">
+                {line}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+      <button
+        type="button"
+        className="btn btn-dark btn-lg w-100 rounded-0 py-3 mt-4"
+        onClick={onPlay}
+      >
+        PLAY {rules.title}
+      </button>
+    </div>
+  )
+}
+
 function KeyGrid({ cells }) {
   return (
     <div className="row row-cols-5 g-2">
@@ -107,6 +302,7 @@ export default function App() {
   const [revealed, setRevealed] = useState(false)
   const [boardPick, setBoardPick] = useState(FIRST_BOARD + 1)
   const [turnsLeft, setTurnsLeft] = useState(restored?.payload.turns ?? DEFAULT_TURNS)
+  const [rulesMode, setRulesMode] = useState('duel')
 
   const layout = useMemo(() => {
     if (!payload) return null
@@ -218,6 +414,20 @@ export default function App() {
     setScreen('board')
   }
 
+  function openCreate(nextMode) {
+    setMode(nextMode)
+    if (nextMode === 'duo') {
+      setAssassins(3)
+      setTurns(DEFAULT_TURNS)
+    }
+    setScreen('create')
+  }
+
+  function openRules(nextMode) {
+    setRulesMode(nextMode)
+    setScreen('rule')
+  }
+
   function leaveToHome() {
     setRevealed(false)
     clearBoardUrl()
@@ -244,32 +454,21 @@ export default function App() {
               <button
                 type="button"
                 className="btn btn-dark btn-lg rounded-0 py-3"
-                onClick={() => {
-                  setMode('duel')
-                  setScreen('create')
-                }}
+                onClick={() => openCreate('duel')}
               >
                 DUEL
               </button>
               <button
                 type="button"
                 className="btn btn-dark btn-lg rounded-0 py-3"
-                onClick={() => {
-                  setMode('solo')
-                  setScreen('create')
-                }}
+                onClick={() => openCreate('solo')}
               >
                 SOLO CO-OP
               </button>
               <button
                 type="button"
                 className="btn btn-dark btn-lg rounded-0 py-3"
-                onClick={() => {
-                  setMode('duo')
-                  setAssassins(3)
-                  setTurns(DEFAULT_TURNS)
-                  setScreen('create')
-                }}
+                onClick={() => openCreate('duo')}
               >
                 DUO CO-OP
               </button>
@@ -280,8 +479,59 @@ export default function App() {
               >
                 JOIN WITH CODE
               </button>
+              <button
+                type="button"
+                className="btn btn-outline-dark btn-lg rounded-0 py-3"
+                onClick={() => setScreen('rules')}
+              >
+                RULES
+              </button>
             </div>
           </div>
+        )}
+
+        {screen === 'rules' && (
+          <div>
+            <button
+              type="button"
+              className="btn btn-outline-dark btn-lg rounded-0 py-3 w-100"
+              onClick={() => setScreen('home')}
+            >
+              &lt; BACK
+            </button>
+            <h2 className="fw-bold mt-3">RULES</h2>
+            <div className="d-grid gap-3 mt-4">
+              <button
+                type="button"
+                className="btn btn-dark btn-lg rounded-0 py-3"
+                onClick={() => openRules('duel')}
+              >
+                DUEL
+              </button>
+              <button
+                type="button"
+                className="btn btn-dark btn-lg rounded-0 py-3"
+                onClick={() => openRules('solo')}
+              >
+                SOLO CO-OP
+              </button>
+              <button
+                type="button"
+                className="btn btn-dark btn-lg rounded-0 py-3"
+                onClick={() => openRules('duo')}
+              >
+                DUO CO-OP
+              </button>
+            </div>
+          </div>
+        )}
+
+        {screen === 'rule' && (
+          <RulesPage
+            rulesMode={rulesMode}
+            onBack={() => setScreen('rules')}
+            onPlay={() => openCreate(rulesMode)}
+          />
         )}
 
         {screen === 'create' && (
